@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Conteggio Pacchi e Guadagno</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    max-width: 700px;
+    margin: auto;
+    padding: 20px;
+    background: #f9f9f9;
+    color: #333;
+  }
+  h2 {
+    border-bottom: 2px solid #4CAF50;
+    padding-bottom: 5px;
+  }
+  form > label {
+    display: block;
+    margin: 10px 0 5px;
+  }
+  input, select, button {
+    width: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+    margin-bottom: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+  }
+  button {
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+  button:hover {
+    background-color: #45a049;
+  }
+  button#aggiungiNuovo {
+    background-color: #2196F3;
+    margin-top: -8px;
+  }
+  button#aggiungiNuovo:hover {
+    background-color: #1976d2;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+  }
+  th, td {
+    border: 1px solid #ddd;
+    padding: 10px;
+    text-align: center;
+  }
+  th {
+    background-color: #4CAF50;
+    color: white;
+  }
+  .btn-cancella {
+    background-color: #f44336;
+    padding: 5px 10px;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .btn-cancella:hover {
+    background-color: #d32f2f;
+  }
+  #grafico {
+    margin-top: 30px;
+  }
+</style>
+</head>
+<body>
+
+<h2>Inserisci consegna</h2>
+<form id="formPacchi">
+  <label>Data:</label>
+  <input type="date" id="data" required />
+  
+  <label>Pacchi consegnati:</label>
+  <input type="number" id="pacchi" min="0" required autocomplete="off" />
+  
+  <label>Hai lavorato?</label>
+  <select id="lavorato" required>
+    <option value="">Seleziona</option>
+    <option value="Sì">Sì</option>
+    <option value="No">No</option>
+  </select>
+  
+  <button type="submit">Aggiungi / Aggiorna</button>
+  <button type="button" id="aggiungiNuovo">Inserisci e nuovo</button>
+</form>
+
+<h2>Lista consegne</h2>
+<table id="tabellaDati">
+  <thead>
+    <tr>
+      <th>Data</th>
+      <th>Pacchi</th>
+      <th>Giorno lavorato</th>
+      <th>Guadagno (€)</th>
+      <th>Azioni</th>
+    </tr>
+  </thead>
+  <tbody>
+    <!-- righe dinamiche -->
+  </tbody>
+</table>
+
+<h2>Riepilogo mensile</h2>
+<label>Mese:</label>
+<select id="meseSelezionato">
+  <option value="">Seleziona mese</option>
+  <option value="1">Gennaio</option>
+  <option value="2">Febbraio</option>
+  <option value="3">Marzo</option>
+  <option value="4">Aprile</option>
+  <option value="5">Maggio</option>
+  <option value="6">Giugno</option>
+  <option value="7">Luglio</option>
+  <option value="8">Agosto</option>
+  <option value="9">Settembre</option>
+  <option value="10">Ottobre</option>
+  <option value="11">Novembre</option>
+  <option value="12">Dicembre</option>
+</select>
+
+<label>Anno:</label>
+<select id="annoSelezionato">
+  <!-- Popolato da JS -->
+</select>
+
+<table id="riepilogo" style="margin-top:15px; display:none;">
+  <thead>
+    <tr>
+      <th>Mese</th>
+      <th>Pacchi totali</th>
+      <th>Giorni lavorati</th>
+      <th>Guadagno (€)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td id="mese"></td>
+      <td id="pacchiTotali"></td>
+      <td id="giorniLavorati"></td>
+      <td id="guadagno"></td>
+    </tr>
+  </tbody>
+</table>
+
+<canvas id="grafico" width="700" height="350"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  // Variabili e riferimenti DOM
+  const form = document.getElementById('formPacchi');
+  const dataInput = form.data;
+  const pacchiInput = form.pacchi;
+  const lavoratoSelect = form.lavorato;
+  const btnAggiungiNuovo = document.getElementById('aggiungiNuovo');
+  const tabellaBody = document.querySelector('#tabellaDati tbody');
+  const meseSelect = document.getElementById('meseSelezionato');
+  const annoSelect = document.getElementById('annoSelezionato');
+  const riepilogo = document.getElementById('riepilogo');
+  const meseTd = document.getElementById('mese');
+  const pacchiTotaliTd = document.getElementById('pacchiTotali');
+  const giorniLavoratiTd = document.getElementById('giorniLavorati');
+  const guadagnoTd = document.getElementById('guadagno');
+  const ctx = document.getElementById('grafico').getContext('2d');
+
+  let dati = JSON.parse(localStorage.getItem('datiPacchi')) || [];
+  let chart;
+
+  // Popola anni (ultimi 5)
+  const currentYear = new Date().getFullYear();
+  for(let y = currentYear; y >= currentYear - 5; y--) {
+    const option = document.createElement('option');
+    option.value = y;
+    option.textContent = y;
+    annoSelect.appendChild(option);
+  }
+
+  // Funzioni
+  function salvaDati() {
+    localStorage.setItem('datiPacchi', JSON.stringify(dati));
+  }
+
+  function aggiornaTabella() {
+    tabellaBody.innerHTML = '';
+    dati.sort((a,b) => new Date(b.data) - new Date(a.data));
+    dati.forEach((d, i) => {
+      const tr = document.createElement('tr');
+      const guadagno = d.lavorato === 'Sì' ? 50 : 0;
+      tr.innerHTML = `
+        <td>${d.data}</td>
+        <td>${d.pacchi}</td>
+        <td>${d.lavorato}</td>
+        <td>${guadagno} €</td>
+        <td><button class="btn-cancella" data-index="${i}">Cancella</button></td>
+      `;
+      tabellaBody.appendChild(tr);
+    });
+
+    document.querySelectorAll('.btn-cancella').forEach(btn => {
+      btn.addEventListener('click', e => {
+        const idx = parseInt(e.target.getAttribute('data-index'));
+        dati.splice(idx, 1);
+        salvaDati();
+        aggiornaTabella();
+        aggiornaRiepilogo();
+        aggiornaGrafico();
+      });
+    });
+  }
+
+  function inserisciDato() {
+    const data = dataInput.value;
+    const pacchi = parseInt(pacchiInput.value);
+    const lavorato = lavoratoSelect.value;
+
+    if(!data || isNaN(pacchi) || !lavorato) {
+      alert("Completa tutti i campi correttamente.");
+      return;
+    }
+
+    const index = dati.findIndex(d => d.data === data);
+    if(index !== -1) {
+      dati[index] = {data, pacchi, lavorato};
+    } else {
+      dati.push({data, pacchi, lavorato});
+    }
+    salvaDati();
+    aggiornaTabella();
+    aggiornaRiepilogo();
+    aggiornaGrafico();
+  }
+
+  // Aggiorna riepilogo mensile
+  function aggiornaRiepilogo() {
+    const mese = parseInt(meseSelect.value);
+    const anno = parseInt(annoSelect.value);
+
+    if (!mese || !anno) {
+      riepilogo.style.display = 'none';
+      return;
+    }
+
+    const datiFiltrati = dati.filter(d => {
+      const dData = new Date(d.data);
+      return (dData.getMonth() + 1) === mese && dData.getFullYear() === anno;
+    });
+
+    const pacchiTotali = datiFiltrati.reduce((acc, d) => acc + d.pacchi, 0);
+    const giorniLavorati = datiFiltrati.filter(d => d.lavorato === 'Sì').length;
+    const guadagno = giorniLavorati * 50;
+
+    const mesiNomi = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
+                      "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+
+    meseTd.textContent = mesiNomi[mese - 1] + " " + anno;
+    pacchiTotaliTd.textContent = pacchiTotali;
+    giorniLavoratiTd.textContent = giorniLavorati;
+    guadagnoTd.textContent = guadagno + " €";
+
+    riepilogo.style.display = 'table';
+  }
+
+  // Aggiorna grafico mensile
+  function aggiornaGrafico() {
+    if(chart) chart.destroy();
+
+    const mesiNomi = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
+    const pacchiPerMese = new Array(12).fill(0);
+    const guadagniPerMese = new Array(12).fill(0);
+
+    const yearSelezionato = parseInt(annoSelect.value) || new Date().getFullYear();
+
+    dati.forEach(d => {
+      const dataD = new Date(d.data);
+      if(dataD.getFullYear() === yearSelezionato) {
+        const meseIdx = dataD.getMonth();
+        pacchiPerMese[meseIdx] += d.pacchi;
+        if(d.lavorato === 'Sì') guadagniPerMese[meseIdx] += 50;
+      }
+    });
+
+    chart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: mesiNomi,
+        datasets: [
+          {
+            label: 'Pacchi consegnati',
+            data: pacchiPerMese,
+            backgroundColor: 'rgba(76,175,80,0.7)'
+          },
+          {
+            label: 'Guadagno (€)',
+            data: guadagniPerMese,
+            backgroundColor: 'rgba(33,150,243,0.7)'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: { beginAtZero: true }
+       
